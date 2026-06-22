@@ -1,0 +1,33 @@
+flowchart TD
+    start["start"]
+    configure["cmake configure GGML_HEXAGON=ON"]
+    build["cmake build test-backend-ops and htp skels"]
+    install["cmake install libs and stage test-backend-ops"]
+    connect["adb connect 127.0.0.1:40404"]
+    push["adb push package"]
+    profile["run multi-precision HTP profile"]
+    done["done"]
+
+    start --> configure --> build --> install --> connect --> push --> profile --> done
+
+    %% Full automated entry used on 2026-04-29:
+    %% $ HEXAGON_SDK_ROOT=/root/hexagon HEXAGON_TOOLS_ROOT=/root/hexagon/tools/HEXAGON_Tools/19.0.07 ANDROID_NDK_ROOT=/root/hexagon/tools/android-ndk-r25c PREBUILT_LIB_DIR=android_aarch64 H=127.0.0.1 P=40404 ./scripts/snapdragon/adb/build-push-profile-htp-op.sh
+
+    %% Configure:
+    %% $ cmake -S . -B build-snapdragon-htp-profile -DCMAKE_TOOLCHAIN_FILE=/root/hexagon/tools/android-ndk-r25c/build/cmake/android.toolchain.cmake -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-31 -DGGML_HEXAGON=ON -DGGML_OPENCL=OFF -DGGML_OPENMP=OFF -DGGML_LLAMAFILE=OFF -DLLAMA_OPENSSL=OFF -DLLAMA_BUILD_TESTS=ON -DLLAMA_TESTS_INSTALL=OFF -DLLAMA_BUILD_TOOLS=OFF -DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_BUILD_SERVER=OFF -DHEXAGON_SDK_ROOT=/root/hexagon -DHEXAGON_TOOLS_ROOT=/root/hexagon/tools/HEXAGON_Tools/19.0.07 -DPREBUILT_LIB_DIR=android_aarch64 -DCMAKE_BUILD_TYPE=Release
+
+    %% Build and install:
+    %% $ cmake --build build-snapdragon-htp-profile --target test-backend-ops htp-v68 htp-v69 htp-v73 htp-v75 htp-v79 htp-v81 -j $(nproc)
+    %% $ cmake --install build-snapdragon-htp-profile --prefix pkg-snapdragon/llama.cpp --config Release
+    %% $ mkdir -p pkg-snapdragon/llama.cpp/bin && cp build-snapdragon-htp-profile/bin/test-backend-ops pkg-snapdragon/llama.cpp/bin/
+
+    %% Push and run:
+    %% $ adb connect 127.0.0.1:40404
+    %% $ adb -s 127.0.0.1:40404 shell "rm -rf /data/local/tmp/llama.cpp && mkdir -p /data/local/tmp/llama.cpp"
+    %% $ adb -s 127.0.0.1:40404 push pkg-snapdragon/llama.cpp /data/local/tmp/
+    %% $ H=127.0.0.1 P=40404 BASEDIR=/data/local/tmp/llama.cpp ./scripts/snapdragon/adb/profile-htp-op.sh
+    %% Profile defaults: OP=MUL_MAT PRECISIONS='q4_0:f32 q8_0:f32 iq4_nl:f32 mxfp4:f32 f16:f32' M=4096 N=1 K=14336
+
+    %% Result logs:
+    %% $ llama-cpp-code-view/results/htp-build-push-test-20260429-055048.log
+    %% $ llama-cpp-code-view/results/htp-HTP0-MUL_MAT-20260429-055301.log
